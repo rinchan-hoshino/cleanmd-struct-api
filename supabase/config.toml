@@ -1,0 +1,6 @@
+# Supabase Edge Functions configuration for CleanMD & Struct API.
+# Public API gateway: authentication is enforced by X-RapidAPI-Proxy-Secret
+# inside src/auth.ts (except /health, /v1/health, and /openapi.json).
+
+[functions.cleanmd]
+verify_jwt = false

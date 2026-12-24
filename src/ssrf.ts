@@ -1,4 +1,5 @@
 import { ApiError } from "./errors.ts";
+import { resolveDnsIps } from "./runtime.ts";
 
 export interface SsrfOptions {
   /**
@@ -255,8 +256,8 @@ export async function assertSafeUrl(
   let dnsErrors = 0;
 
   const [v4Res, v6Res] = await Promise.allSettled([
-    Deno.resolveDns(bareHost, "A"),
-    Deno.resolveDns(bareHost, "AAAA"),
+    resolveDnsIps(bareHost, "A"),
+    resolveDnsIps(bareHost, "AAAA"),
   ]);
 
   if (v4Res.status === "fulfilled") {

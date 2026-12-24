@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from "@hono/hono";
 import { ApiError } from "./errors.ts";
+import { readEnv } from "./runtime.ts";
 
-const PUBLIC_PATHS = new Set(["/health", "/openapi.json"]);
+const PUBLIC_PATHS = new Set(["/health", "/v1/health", "/openapi.json"]);
 
 /**
  * Constant-time string comparison over UTF-8 bytes to prevent timing side-channels.
@@ -29,11 +30,10 @@ export interface AuthMiddlewareOptions {
 export function createRapidApiAuthMiddleware(
   options: AuthMiddlewareOptions = {},
 ): MiddlewareHandler {
-  const secret = options.secret !== undefined
-    ? options.secret
-    : (Deno.env.get("RAPIDAPI_PROXY_SECRET") ?? "");
+  const hasExplicitSecret = options.secret !== undefined;
+  const initialSecret = hasExplicitSecret ? options.secret : readEnv("RAPIDAPI_PROXY_SECRET");
 
-  if (!secret && !options.silent) {
+  if (!initialSecret && !options.silent) {
     console.warn(
       "[cleanmd-auth] RAPIDAPI_PROXY_SECRET is not configured; running in local development mode without proxy secret enforcement.",
     );
@@ -43,6 +43,10 @@ export function createRapidApiAuthMiddleware(
     if (PUBLIC_PATHS.has(c.req.path)) {
       return await next();
     }
+
+    const secret = hasExplicitSecret
+      ? (options.secret ?? "")
+      : (readEnv("RAPIDAPI_PROXY_SECRET", c.env as Record<string, unknown> | undefined) ?? "");
 
     if (!secret) {
       return await next();

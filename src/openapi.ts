@@ -4,7 +4,7 @@ export const OPENAPI_SPEC = {
     title: "CleanMD & Struct API",
     version: "1.0.0",
     description:
-      "Deterministic URL/HTML to Clean GFM Markdown + Full Structured Metadata (JSON-LD, OpenGraph, Tables, Headings TOC, Links) API & MCP. Flat 1 Request = 1 Call with zero 5x JSON multipliers.",
+      "Deterministic URL/HTML to Clean GFM Markdown + Full Structured Metadata (JSON-LD, OpenGraph, Tables, Headings TOC, Links) API & MCP. Flat 1 Request = 1 Call with zero 5x JSON multipliers.\n\n## Flat Pricing (RapidAPI Hub)\n- **Basic (Free)**: $0/mo — 300 req/mo (commercial evaluation allowed, no credit card, hard cap)\n- **Pro**: $9/mo — 10,000 req/mo ($0.90/1k, overage $0.001/req)\n- **Ultra**: $29/mo — 50,000 req/mo ($0.58/1k, overage $0.0006/req)\n- **Mega**: $79/mo — 200,000 req/mo ($0.395/1k, overage $0.0004/req)\n\n## Why 1 Request = 1 Call Matters\nEvery call returns clean GFM Markdown **plus** JSON-LD, OpenGraph, parsed tables, headings TOC, links, and token estimates in a single billed request — no 5x JSON extraction multiplier (vs. Firecrawl $19/mo) and no non-commercial free-tier restriction (vs. Jina Free).",
     license: {
       name: "MIT",
       url: "https://opensource.org/licenses/MIT",
@@ -181,6 +181,29 @@ export const OPENAPI_SPEC = {
       get: {
         summary: "Health check",
         operationId: "getHealth",
+        responses: {
+          "200": {
+            description: "Service is healthy",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    version: { type: "string", example: "1.0.0" },
+                    engine: { type: "string", example: "cleanmd-v1" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/v1/health": {
+      get: {
+        summary: "Versioned health check",
+        operationId: "getV1Health",
         responses: {
           "200": {
             description: "Service is healthy",

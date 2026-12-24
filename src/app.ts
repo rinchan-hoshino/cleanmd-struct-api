@@ -91,13 +91,14 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     return c.json(unexpected.toJSON(), 500);
   });
 
-  app.get("/health", (c) => {
-    return c.json({
-      status: "ok",
-      version: SERVICE_VERSION,
-      engine: ENGINE_ID,
-    });
+  const healthHandler = () => ({
+    status: "ok",
+    version: SERVICE_VERSION,
+    engine: ENGINE_ID,
   });
+
+  app.get("/health", (c) => c.json(healthHandler()));
+  app.get("/v1/health", (c) => c.json(healthHandler()));
 
   app.get("/openapi.json", (c) => {
     return c.json(OPENAPI_SPEC);

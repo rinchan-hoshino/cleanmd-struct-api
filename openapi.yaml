@@ -1,0 +1,603 @@
+openapi: 3.1.0
+info:
+  title: CleanMD & Struct API
+  version: 1.0.0
+  summary: Flat 1 Request = 1 Call URL/HTML to Clean GFM Markdown + Structured JSON API & MCP
+  description: |
+    Deterministic URL/HTML to Clean GFM Markdown + Full Structured Metadata (`JSON-LD`, `OpenGraph`, parsed HTML `tables[][][]`, `headings` TOC, `links`, and `token_estimate`) API & MCP Server.
+    Powered by `linkedom` + `@mozilla/readability` + `turndown-plugin-gfm` with zero LLM overhead and strict SSRF protection.
+
+    ## Pricing Tiers (RapidAPI Hub)
+
+    | Plan | Monthly Price | Included Quota | Effective Price / 1k | Overage |
+    | :--- | :---: | :---: | :---: | :---: |
+    | **Basic (Free)** | **$0/mo** | **300 req/mo** (commercial eval allowed, no card) | Free | Hard cap |
+    | **Pro** *(Recommended)* | **$9/mo** | **10,000 req/mo** | **$0.90 / 1k** | $0.001 / req |
+    | **Ultra** | **$29/mo** | **50,000 req/mo** | **$0.58 / 1k** | $0.0006 / req |
+    | **Mega** | **$79/mo** | **200,000 req/mo** | **$0.395 / 1k** | $0.0004 / req |
+
+    ## Flat `1 Request = 1 Call` Comparison
+
+    | Feature | CleanMD & Struct API | Firecrawl | Jina Reader Free |
+    | :--- | :--- | :--- | :--- |
+    | **Entry Paid Tier** | **$9/mo (10,000 req)** | $19/mo (3,000 credits) | Usage-based / non-commercial free tier |
+    | **Markdown + JSON Metadata** | **1 req = 1 call (all included)** | **5x credit multiplier for JSON mode** | Separate / limited |
+    | **Raw HTML Cleaning (`/v1/html`)** | Included (1 call) | Limited | URL-focused |
+    | **LLM-Safe Code-Block Truncation** | Built-in `max_tokens` | Manual | Manual |
+    | **Native MCP Endpoint (`/mcp`)** | Built-in Streamable HTTP | Separate setup | Separate setup |
+    | **Anti-bot / CAPTCHA Policy** | Honest `UPSTREAM_BLOCKED` (502), zero bypass | Managed proxy | Managed |
+
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://cleanmd-placeholder.supabase.co/functions/v1/cleanmd
+    description: Production (Supabase Edge Functions — replace placeholder with deployed project ref)
+  - url: http://localhost:8000
+    description: Local development server
+tags:
+  - name: Extraction
+    description: URL, raw HTML, and batch Markdown + structured metadata extraction
+  - name: MCP
+    description: Model Context Protocol (Streamable HTTP JSON-RPC 2.0)
+  - name: System
+    description: Health check and OpenAPI schema discovery
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /v1/health:
+    get:
+      tags: [System]
+      summary: Versioned health check (RapidAPI probe)
+      operationId: getV1Health
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /openapi.json:
+    get:
+      tags: [System]
+      summary: OpenAPI 3.1 specification (JSON)
+      operationId: getOpenApi
+      responses:
+        "200":
+          description: OpenAPI 3.1.0 JSON document
+          content:
+            application/json:
+              schema:
+                type: object
+  /v1/extract:
+    get:
+      tags: [Extraction]
+      summary: Extract URL to Clean GFM Markdown + Structured JSON (GET)
+      description: |
+        Fetches a public URL with SSRF protection and returns clean GFM Markdown alongside JSON-LD, OpenGraph, parsed tables, headings TOC, links, and token estimate. Always billed as **1 Request = 1 Call**.
+      operationId: extractUrlGet
+      security:
+        - RapidApiProxySecret: []
+      parameters:
+        - name: url
+          in: query
+          required: true
+          description: Public HTTP/HTTPS URL to fetch and extract.
+          schema:
+            type: string
+            format: uri
+            example: https://example.com
+        - name: mode
+          in: query
+          required: false
+          description: "`article` runs Readability main-content extraction; `full` converts the entire body."
+          schema:
+            type: string
+            enum: [article, full]
+            default: article
+        - name: max_tokens
+          in: query
+          required: false
+          description: Optional semantic token cap that preserves paragraph and fenced code-block boundaries.
+          schema:
+            type: integer
+            minimum: 1
+            example: 2000
+        - name: include_tables
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: include_links
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: include_jsonld
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        "200":
+          description: Extracted Markdown and full structured metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        "400":
+          description: Invalid input parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid X-RapidAPI-Proxy-Secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Target blocked by SSRF protection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Upstream response exceeded 5 MB streaming limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream fetch error or anti-bot/CAPTCHA interstitial (`UPSTREAM_BLOCKED`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [Extraction]
+      summary: Extract URL to Clean GFM Markdown + Structured JSON (POST)
+      description: |
+        Fetches a public URL with SSRF protection and returns clean GFM Markdown alongside JSON-LD, OpenGraph, parsed tables, headings TOC, links, and token estimate. Always billed as **1 Request = 1 Call**.
+      operationId: extractUrlPost
+      security:
+        - RapidApiProxySecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtractRequest"
+      responses:
+        "200":
+          description: Extracted Markdown and full structured metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        "400":
+          description: Invalid request body or field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid X-RapidAPI-Proxy-Secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Target blocked by SSRF protection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Upstream response exceeded 5 MB streaming limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Upstream fetch error or anti-bot/CAPTCHA interstitial (`UPSTREAM_BLOCKED`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/html:
+    post:
+      tags: [Extraction]
+      summary: Convert raw HTML to Clean GFM Markdown + Structured JSON
+      description: Runs the exact same extraction pipeline on raw HTML supplied directly in the request body (max 5 MB). Always billed as **1 Request = 1 Call**.
+      operationId: extractHtmlPost
+      security:
+        - RapidApiProxySecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HtmlExtractRequest"
+      responses:
+        "200":
+          description: Extracted Markdown and full structured metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        "400":
+          description: Invalid request body or field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid X-RapidAPI-Proxy-Secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: HTML payload exceeded 5 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/batch:
+    post:
+      tags: [Extraction]
+      summary: Batch extract 1 to 5 URLs with per-item failure isolation
+      description: Fetches up to 5 URLs concurrently (concurrency 3) with isolated per-URL error reporting so one blocked/failing URL never fails the batch.
+      operationId: extractBatchPost
+      security:
+        - RapidApiProxySecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchExtractRequest"
+      responses:
+        "200":
+          description: Batch extraction results with per-URL status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchExtractResponse"
+        "400":
+          description: Invalid request body or URL array size outside 1..5
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid X-RapidAPI-Proxy-Secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /mcp:
+    post:
+      tags: [MCP]
+      summary: MCP Streamable HTTP JSON-RPC 2.0 endpoint
+      description: |
+        Native Model Context Protocol (MCP) Streamable HTTP endpoint supporting `initialize`, `ping`, `tools/list`, and `tools/call`.
+        Exposed tools:
+        - `extract_url_to_markdown`
+        - `extract_html_to_markdown`
+      operationId: mcpJsonRpc
+      security:
+        - RapidApiProxySecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpJsonRpcRequest"
+            examples:
+              toolsList:
+                summary: List MCP tools
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: tools/list
+              extractUrl:
+                summary: Call extract_url_to_markdown
+                value:
+                  jsonrpc: "2.0"
+                  id: 2
+                  method: tools/call
+                  params:
+                    name: extract_url_to_markdown
+                    arguments:
+                      url: https://example.com
+                      mode: article
+                      max_tokens: 1500
+      responses:
+        "200":
+          description: JSON-RPC 2.0 response payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpJsonRpcResponse"
+        "202":
+          description: Notification accepted (no response body)
+        "400":
+          description: Invalid JSON parse error (-32700)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpJsonRpcResponse"
+        "401":
+          description: Missing or invalid X-RapidAPI-Proxy-Secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    RapidApiProxySecret:
+      type: apiKey
+      in: header
+      name: X-RapidAPI-Proxy-Secret
+      description: Shared proxy secret injected automatically by RapidAPI Hub.
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, version, engine]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+          example: 1.0.0
+        engine:
+          type: string
+          example: cleanmd-v1
+    ExtractRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          example: https://example.com
+        mode:
+          type: string
+          enum: [article, full]
+          default: article
+        max_tokens:
+          type: integer
+          minimum: 1
+          example: 2000
+        include_tables:
+          type: boolean
+          default: true
+        include_links:
+          type: boolean
+          default: true
+        include_jsonld:
+          type: boolean
+          default: true
+    HtmlExtractRequest:
+      type: object
+      required: [html]
+      properties:
+        html:
+          type: string
+          example: "<html><body><article><h1>Hello</h1><p>CleanMD</p></article></body></html>"
+        base_url:
+          type: string
+          format: uri
+          example: https://example.com/post
+        mode:
+          type: string
+          enum: [article, full]
+          default: article
+        max_tokens:
+          type: integer
+          minimum: 1
+        include_tables:
+          type: boolean
+          default: true
+        include_links:
+          type: boolean
+          default: true
+        include_jsonld:
+          type: boolean
+          default: true
+    BatchExtractRequest:
+      type: object
+      required: [urls]
+      properties:
+        urls:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            format: uri
+          example:
+            - https://example.com
+        mode:
+          type: string
+          enum: [article, full]
+          default: article
+        max_tokens:
+          type: integer
+          minimum: 1
+        include_tables:
+          type: boolean
+          default: true
+        include_links:
+          type: boolean
+          default: true
+        include_jsonld:
+          type: boolean
+          default: true
+    ExtractResponse:
+      type: object
+      required:
+        - title
+        - byline
+        - published_time
+        - canonical_url
+        - lang
+        - markdown
+        - token_estimate
+        - truncated
+        - structured
+        - fetch_ms
+      properties:
+        title:
+          type: [string, "null"]
+        byline:
+          type: [string, "null"]
+        published_time:
+          type: [string, "null"]
+        canonical_url:
+          type: [string, "null"]
+        lang:
+          type: [string, "null"]
+        markdown:
+          type: string
+        token_estimate:
+          type: integer
+        truncated:
+          type: boolean
+        structured:
+          type: object
+          required: [json_ld, opengraph, tables, headings, links]
+          properties:
+            json_ld:
+              type: array
+              items: {}
+            opengraph:
+              type: object
+              additionalProperties:
+                type: string
+            tables:
+              type: array
+              items:
+                type: array
+                items:
+                  type: array
+                  items:
+                    type: string
+            headings:
+              type: array
+              items:
+                type: object
+                required: [level, text]
+                properties:
+                  level:
+                    type: integer
+                  text:
+                    type: string
+                  id:
+                    type: string
+            links:
+              type: array
+              items:
+                type: object
+                required: [text, href]
+                properties:
+                  text:
+                    type: string
+                  href:
+                    type: string
+        fetch_ms:
+          type: integer
+    BatchExtractResponse:
+      type: object
+      required: [results, total, succeeded, failed]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [url, ok]
+            properties:
+              url:
+                type: string
+              ok:
+                type: boolean
+              data:
+                $ref: "#/components/schemas/ExtractResponse"
+              error:
+                $ref: "#/components/schemas/ErrorDetail"
+        total:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+    McpJsonRpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          type: [string, integer, "null"]
+        method:
+          type: string
+          example: tools/list
+        params:
+          type: object
+          additionalProperties: true
+    McpJsonRpcResponse:
+      type: object
+      required: [jsonrpc]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ["2.0"]
+        id:
+          type: [string, integer, "null"]
+        result:
+          type: object
+          additionalProperties: true
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: UPSTREAM_BLOCKED
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
